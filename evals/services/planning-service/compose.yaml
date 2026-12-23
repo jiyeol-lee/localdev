@@ -1,0 +1,24 @@
+services:
+  planning:
+    container_name: "${LOCALDEV_CONTAINER_PREFIX:?}planning"
+    labels: {io.localdev.workspace: "${LOCALDEV_WORKSPACE_ID:?}"}
+    build:
+      context: "${LOCALDEV_ARTIFACTS:?}"
+      dockerfile: "${LOCALDEV_REPO_DIR:?}/Dockerfile"
+      network: none
+    env_file: "./.env"
+    networks:
+      default:
+        aliases: [planning-service]
+    ports:
+      - "127.0.0.1:18436:8001"
+    volumes:
+      - records:/data
+networks:
+  default:
+    external: true
+    name: "${LOCALDEV_WORKSPACE_NETWORK:?}"
+volumes:
+  records:
+    external: true
+    name: "${LOCALDEV_VOLUME_records:?}"

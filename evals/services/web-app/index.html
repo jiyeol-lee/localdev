@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Customer directory · Web app</title>
+  <link rel="stylesheet" href="/src/styles.css">
+</head>
+<body>
+  <header><b>Web app</b><span id="target"></span></header>
+  <main>
+    <h1>Customer directory</h1>
+    <form><input type="search" aria-label="Filter by email" placeholder="Filter by email"><button>Load customers</button></form>
+    <p role="status">Ready to load records from the selected API.</p>
+    <ul></ul>
+    <section id="plans" hidden>
+      <h2>New plan</h2>
+      <form id="submit-plan">
+        <input type="number" min="1" max="1000000" required aria-label="Budget" placeholder="Whole dollar budget">
+        <button>Submit plan</button>
+      </form>
+      <p id="notification" aria-live="polite"></p>
+    </section>
+  </main>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>

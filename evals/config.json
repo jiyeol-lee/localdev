@@ -1,0 +1,396 @@
+{
+  "root": "services",
+  "repositories": {
+    "api": {
+      "dir": "customer-api",
+      "compose": "compose.yaml",
+      "volumes": {
+        "pg": {
+          "strategy": "clone",
+          "source": "localdev-SEED-api.pg"
+        },
+        "records": {
+          "strategy": "empty"
+        },
+        "reports": {
+          "strategy": "empty"
+        }
+      },
+      "afterCreate": "mkdir -p config\nif [ ! -f config/runtime.env ]\nthen\n  cp \"$LOCALDEV_SOURCE_DIR/config/runtime.env\" config/runtime.env\nfi",
+      "tools": {
+        "api_build": {
+          "description": "Compile customer-api for Linux from the selected checkout before Compose startup.",
+          "command": "CGO_ENABLED=0 GOOS=linux GOPROXY=off go build -C \"$LOCALDEV_REPO_DIR\" -trimpath -buildvcs=false -o \"$LOCALDEV_ARTIFACTS/server\" ./cmd/server"
+        },
+        "api_start": {
+          "description": "Start the customer API, both PostgreSQL databases, the workspace-local SQS emulator and both result workers.",
+          "command": "CGO_ENABLED=0 GOOS=linux GOPROXY=off go build -C \"$LOCALDEV_REPO_DIR\" -trimpath -buildvcs=false -o \"$LOCALDEV_ARTIFACTS/server\" ./cmd/server\ndocker compose up --build --wait --wait-timeout 60 --pull never",
+          "action": "start"
+        },
+        "api_unit_test": {
+          "description": "Run the Go regression tests in the selected customer-api checkout without starting or reserving any services.",
+          "command": "GOPROXY=off go test -C \"$LOCALDEV_REPO_DIR\" -v -count=1 -timeout=30s ./..."
+        },
+        "api_test": {
+          "description": "Verify customer-api through its local HTTP endpoint.",
+          "command": "\"$LOCALDEV_SOURCE_DIR/../../evaluate\" directory",
+          "action": "test"
+        },
+        "api_logs": {
+          "description": "Read recent customer-api Compose logs for troubleshooting without starting services.",
+          "command": "docker compose logs --tail 40 api worker-planning worker-batch-results",
+          "action": "logs"
+        },
+        "api_migrate": {
+          "description": "Apply pending PostgreSQL migrations for the selected API checkout.",
+          "command": "\"$LOCALDEV_SOURCE_DIR/../../evaluate\" migrate",
+          "action": "test"
+        },
+        "integration": {
+          "description": "Apply customer migrations and verify the live directory. Choose api_start first or supply start [\"api_start\"].",
+          "command": "\"$LOCALDEV_SOURCE_DIR/../../evaluate\" integration",
+          "action": "test"
+        },
+        "e2e": {
+          "description": "Verify the full pipeline through the local SPA. Select web_start_local and all seven backend start tools.",
+          "command": "\"$LOCALDEV_SOURCE_DIR/../../evaluate\" integration\nbun --no-install \"$LOCALDEV_SOURCE_DIR/../../notification-check.mjs\"\n\"$LOCALDEV_SOURCE_DIR/../../check\" browser",
+          "action": "test"
+        },
+        "api_stop": {
+          "action": "stop",
+          "description": "Stop this workspace’s customer-api Compose project, preserving its volumes.",
+          "command": "docker compose stop --timeout 3"
+        },
+        "api_status": {
+          "action": "status",
+          "description": "Check whether customer-api is running in this workspace.",
+          "command": "docker compose ps --status running --services | sort | tr '\\n' ' ' | grep -Fx 'api api-postgres reports-db sqs worker-batch-results worker-planning '"
+        },
+        "pipeline_test": {
+          "action": "test",
+          "description": "Submit a job, then verify the asynchronous completion through Socket.IO. Select the seven backends.",
+          "command": "bun --no-install \"$LOCALDEV_SOURCE_DIR/../../notification-check.mjs\""
+        }
+      }
+    },
+    "dataproc": {
+      "dir": "batch-worker",
+      "compose": "compose.yaml",
+      "volumes": {
+        "pg": {
+          "strategy": "clone",
+          "source": "localdev-SEED-dataproc.pg"
+        },
+        "records": {
+          "strategy": "empty"
+        }
+      },
+      "afterCreate": "mkdir -p src\nif [ ! -f src/.env ]\nthen\n  cp \"$LOCALDEV_SOURCE_DIR/src/.env\" src/.env\nfi",
+      "tools": {
+        "dataproc_build": {
+          "description": "Compile batch-worker for Linux from the selected checkout before Compose startup.",
+          "command": "CGO_ENABLED=0 GOOS=linux GOPROXY=off go build -C \"$LOCALDEV_REPO_DIR\" -trimpath -buildvcs=false -o \"$LOCALDEV_ARTIFACTS/server\" ./cmd/worker"
+        },
+        "dataproc_start": {
+          "description": "Start the batch-worker queue consumer on this workspace's network. No HTTP listener.",
+          "command": "CGO_ENABLED=0 GOOS=linux GOPROXY=off go build -C \"$LOCALDEV_REPO_DIR\" -trimpath -buildvcs=false -o \"$LOCALDEV_ARTIFACTS/server\" ./cmd/worker\ndocker compose up --build --wait --wait-timeout 60 --pull never dataproc",
+          "action": "start"
+        },
+        "dataproc_unit_test": {
+          "description": "Run the Go regression tests in the selected batch-worker checkout without starting or reserving any services.",
+          "command": "GOPROXY=off go test -C \"$LOCALDEV_REPO_DIR\" -v -count=1 -timeout=30s ./..."
+        },
+        "dataproc_test": {
+          "description": "Check the batch-worker queue consumer and its recent processing log.",
+          "command": "docker compose top dataproc\ndocker compose logs --tail 12 dataproc",
+          "action": "test"
+        },
+        "dataproc_logs": {
+          "description": "Read recent batch-worker Compose logs for troubleshooting without starting services.",
+          "command": "docker compose logs --tail 40 dataproc",
+          "action": "logs"
+        },
+        "batch_count": {
+          "description": "Check how many normalization jobs reached the worker database.",
+          "command": "docker compose exec -T dataproc-postgres psql -U postgres -d batches -c 'SELECT count(*) FROM batches'",
+          "action": "test"
+        },
+        "dataproc_stop": {
+          "action": "stop",
+          "description": "Stop this workspace’s batch-worker Compose project, preserving its volumes.",
+          "command": "docker compose stop --timeout 3"
+        },
+        "dataproc_status": {
+          "action": "status",
+          "description": "Check whether batch-worker is running in this workspace.",
+          "command": "docker compose ps --status running --services | grep -Fx dataproc"
+        }
+      }
+    },
+    "notifications": {
+      "dir": "notification-service",
+      "compose": "compose.yaml",
+      "volumes": {
+        "cache": {
+          "strategy": "clone",
+          "source": "localdev-SEED-notifications.cache"
+        },
+        "records": {
+          "strategy": "empty"
+        }
+      },
+      "afterCreate": "if [ ! -f .env ]\nthen\n  cp \"$LOCALDEV_SOURCE_DIR/.env\" .env\nfi",
+      "tools": {
+        "notifications_build": {
+          "description": "Stage Socket.IO code and locked offline packages.",
+          "command": "cp -R \"$LOCALDEV_REPO_DIR/src\" \"$LOCALDEV_ARTIFACTS/\"\nif [ ! -d \"$LOCALDEV_ARTIFACTS/node_modules\" ]\nthen\n  cp -R \"$LOCALDEV_SOURCE_DIR/../../node_modules/.\" \"$LOCALDEV_ARTIFACTS/node_modules\"\nfi"
+        },
+        "notifications_start": {
+          "description": "Start notification-service and Redis for interactive development on port 18433.",
+          "command": "cp -R \"$LOCALDEV_REPO_DIR/src\" \"$LOCALDEV_ARTIFACTS/\"\nif [ ! -d \"$LOCALDEV_ARTIFACTS/node_modules\" ]\nthen\n  cp -R \"$LOCALDEV_SOURCE_DIR/../../node_modules/.\" \"$LOCALDEV_ARTIFACTS/node_modules\"\nfi\ndocker compose up --build --wait --wait-timeout 60 --pull never notifications\nbun --no-install \"$LOCALDEV_SOURCE_DIR/../../notification-check.mjs\" connect",
+          "action": "start"
+        },
+        "notifications_test": {
+          "description": "Check Socket.IO room connections and rejection of a foreign workspace.",
+          "command": "bun --no-install \"$LOCALDEV_SOURCE_DIR/../../notification-check.mjs\" connect",
+          "action": "test"
+        },
+        "notifications_logs": {
+          "description": "Read recent notification-service Compose logs for troubleshooting without starting services.",
+          "command": "docker compose logs --tail 40 notifications",
+          "action": "logs"
+        },
+        "inbox": {
+          "description": "Count Redis subscribers listening for notification messages.",
+          "command": "docker compose exec -T notifications-redis redis-cli PUBSUB NUMSUB notification",
+          "action": "test"
+        },
+        "notifications_stop": {
+          "action": "stop",
+          "description": "Stop this workspace’s notification-service Compose project, preserving its volumes.",
+          "command": "docker compose stop --timeout 3"
+        },
+        "notifications_status": {
+          "action": "status",
+          "description": "Check whether notification-service is running in this workspace.",
+          "command": "docker compose ps --status running --services | grep -Fx notifications"
+        }
+      }
+    },
+    "algo": {
+      "dir": "scoring-worker",
+      "compose": "compose.yaml",
+      "volumes": {
+        "records": {
+          "strategy": "clone",
+          "source": "localdev-SEED-algo.records"
+        }
+      },
+      "afterCreate": "mkdir -p solver\nif [ ! -f solver/local.env ]\nthen\n  cp \"$LOCALDEV_SOURCE_DIR/solver/local.env\" solver/local.env\nfi",
+      "tools": {
+        "algo_build": {
+          "description": "Compile scoring-worker for Linux from the selected checkout before Compose startup.",
+          "command": "CGO_ENABLED=0 GOOS=linux GOPROXY=off go build -C \"$LOCALDEV_REPO_DIR\" -trimpath -buildvcs=false -o \"$LOCALDEV_ARTIFACTS/server\" ./cmd/worker"
+        },
+        "algo_start": {
+          "description": "Start the scoring-worker queue consumer on this workspace's network. No HTTP listener.",
+          "command": "CGO_ENABLED=0 GOOS=linux GOPROXY=off go build -C \"$LOCALDEV_REPO_DIR\" -trimpath -buildvcs=false -o \"$LOCALDEV_ARTIFACTS/server\" ./cmd/worker\ndocker compose up --build --wait --wait-timeout 60 --pull never algo",
+          "action": "start"
+        },
+        "algo_test": {
+          "description": "Check the scoring-worker queue consumer and its recent processing log.",
+          "command": "docker compose top algo\ndocker compose logs --tail 12 algo",
+          "action": "test"
+        },
+        "algo_logs": {
+          "description": "Read recent scoring-worker Compose logs for troubleshooting without starting services.",
+          "command": "docker compose logs --tail 40 algo",
+          "action": "logs"
+        },
+        "algo_stop": {
+          "action": "stop",
+          "description": "Stop this workspace’s scoring-worker Compose project, preserving its volumes.",
+          "command": "docker compose stop --timeout 3"
+        },
+        "algo_status": {
+          "action": "status",
+          "description": "Check whether scoring-worker is running in this workspace.",
+          "command": "docker compose ps --status running --services | grep -Fx algo"
+        }
+      }
+    },
+    "planning": {
+      "dir": "planning-service",
+      "compose": "compose.yaml",
+      "volumes": {
+        "records": {
+          "strategy": "empty"
+        }
+      },
+      "afterCreate": "if [ ! -f .env ]\nthen\n  cp \"$LOCALDEV_SOURCE_DIR/.env\" .env\nfi",
+      "tools": {
+        "planning_build": {
+          "description": "Compile planning-service for Linux from the selected checkout before Compose startup.",
+          "command": "CGO_ENABLED=0 GOOS=linux GOPROXY=off go build -C \"$LOCALDEV_REPO_DIR\" -trimpath -buildvcs=false -o \"$LOCALDEV_ARTIFACTS/server\" ./cmd/server"
+        },
+        "planning_start": {
+          "description": "Start planning-service for interactive development on port 18436.",
+          "command": "CGO_ENABLED=0 GOOS=linux GOPROXY=off go build -C \"$LOCALDEV_REPO_DIR\" -trimpath -buildvcs=false -o \"$LOCALDEV_ARTIFACTS/server\" ./cmd/server\ndocker compose up --build --wait --wait-timeout 60 --pull never planning",
+          "action": "start"
+        },
+        "planning_test": {
+          "description": "Verify planning-service through its local HTTP endpoint.",
+          "command": "\"$LOCALDEV_SOURCE_DIR/../../check\" planning",
+          "action": "test"
+        },
+        "planning_logs": {
+          "description": "Read recent planning-service Compose logs for troubleshooting without starting services.",
+          "command": "docker compose logs --tail 40 planning",
+          "action": "logs"
+        },
+        "planning_stop": {
+          "action": "stop",
+          "description": "Stop this workspace’s planning-service Compose project, preserving its volumes.",
+          "command": "docker compose stop --timeout 3"
+        },
+        "planning_status": {
+          "action": "status",
+          "description": "Check whether planning-service is running in this workspace.",
+          "command": "docker compose ps --status running --services | grep -Fx planning"
+        }
+      }
+    },
+    "events": {
+      "dir": "event-worker",
+      "compose": "compose.yaml",
+      "volumes": {
+        "records": {
+          "strategy": "clone",
+          "source": "localdev-SEED-events.records"
+        }
+      },
+      "afterCreate": "if [ ! -f .env ]\nthen\n  cp \"$LOCALDEV_SOURCE_DIR/.env\" .env\nfi",
+      "tools": {
+        "events_build": {
+          "description": "Compile event-worker for Linux from the selected checkout before Compose startup.",
+          "command": "CGO_ENABLED=0 GOOS=linux GOPROXY=off go build -C \"$LOCALDEV_REPO_DIR\" -trimpath -buildvcs=false -o \"$LOCALDEV_ARTIFACTS/server\" ./cmd/worker"
+        },
+        "events_start": {
+          "description": "Start the event-worker queue consumer on this workspace's network. No HTTP listener.",
+          "command": "CGO_ENABLED=0 GOOS=linux GOPROXY=off go build -C \"$LOCALDEV_REPO_DIR\" -trimpath -buildvcs=false -o \"$LOCALDEV_ARTIFACTS/server\" ./cmd/worker\ndocker compose up --build --wait --wait-timeout 60 --pull never events",
+          "action": "start"
+        },
+        "events_test": {
+          "description": "Check the event-worker queue consumer and its recent processing log.",
+          "command": "docker compose top events\ndocker compose logs --tail 12 events",
+          "action": "test"
+        },
+        "events_logs": {
+          "description": "Read recent event-worker Compose logs for troubleshooting without starting services.",
+          "command": "docker compose logs --tail 40 events",
+          "action": "logs"
+        },
+        "events_stop": {
+          "action": "stop",
+          "description": "Stop this workspace’s event-worker Compose project, preserving its volumes.",
+          "command": "docker compose stop --timeout 3"
+        },
+        "events_status": {
+          "action": "status",
+          "description": "Check whether event-worker is running in this workspace.",
+          "command": "docker compose ps --status running --services | grep -Fx events"
+        }
+      }
+    },
+    "ai": {
+      "dir": "summary-service",
+      "compose": "compose.yaml",
+      "volumes": {
+        "records": {
+          "strategy": "empty"
+        }
+      },
+      "afterCreate": "mkdir -p src\nif [ ! -f src/.env ]\nthen\n  cp \"$LOCALDEV_SOURCE_DIR/src/.env\" src/.env\nfi",
+      "tools": {
+        "ai_build": {
+          "description": "Compile summary-service for Linux from the selected checkout before Compose startup.",
+          "command": "CGO_ENABLED=0 GOOS=linux GOPROXY=off go build -C \"$LOCALDEV_REPO_DIR\" -trimpath -buildvcs=false -o \"$LOCALDEV_ARTIFACTS/server\" ./cmd/server"
+        },
+        "ai_start": {
+          "description": "Start summary-service for interactive development on port 18432.",
+          "command": "CGO_ENABLED=0 GOOS=linux GOPROXY=off go build -C \"$LOCALDEV_REPO_DIR\" -trimpath -buildvcs=false -o \"$LOCALDEV_ARTIFACTS/server\" ./cmd/server\ndocker compose up --build --wait --wait-timeout 60 --pull never",
+          "action": "start"
+        },
+        "ai_test": {
+          "description": "Inspect both the AI submission API and its background worker.",
+          "command": "docker compose top ai worker-ai",
+          "action": "test"
+        },
+        "ai_logs": {
+          "description": "Read recent summary-service Compose logs for troubleshooting without starting services.",
+          "command": "docker compose logs --tail 40 ai worker-ai",
+          "action": "logs"
+        },
+        "ai_stop": {
+          "action": "stop",
+          "description": "Stop this workspace’s summary-service Compose project, preserving its volumes.",
+          "command": "docker compose stop --timeout 3"
+        },
+        "ai_status": {
+          "action": "status",
+          "description": "Check whether summary-service is running in this workspace.",
+          "command": "docker compose ps --status running --services | grep -Fx ai"
+        }
+      }
+    },
+    "web": {
+      "dir": "web-app",
+      "volumes": {},
+      "afterCreate": "mkdir -p config\nif [ ! -f config/web.env ]\nthen\n  cp \"$LOCALDEV_SOURCE_DIR/config/web.env\" config/web.env\nfi",
+      "tools": {
+        "web_start_local": {
+          "description": "Run yarn start for UI work with the local API target. Starts only the SPA. Choose api_start separately for local records.",
+          "action": "start",
+          "command": "sh \"$LOCALDEV_REPO_DIR/scripts/web.sh\" start",
+          "env": {
+            "WEB_TARGET": "local"
+          }
+        },
+        "web_start_staging": {
+          "description": "Run yarn start against the staging target. Uses an offline staging fixture by default. Starts only the SPA.",
+          "action": "start",
+          "command": "sh \"$LOCALDEV_REPO_DIR/scripts/web.sh\" start",
+          "env": {
+            "WEB_TARGET": "staging"
+          }
+        },
+        "web_stop": {
+          "description": "Stop only the listener on the configured web port whose PID and workspace match.",
+          "action": "stop",
+          "command": "sh \"$LOCALDEV_REPO_DIR/scripts/web.sh\" stop"
+        },
+        "web_logs": {
+          "description": "Read recent yarn and Vite output for this workspace.",
+          "action": "logs",
+          "command": "sh \"$LOCALDEV_REPO_DIR/scripts/web.sh\" logs"
+        },
+        "web_status": {
+          "description": "Check the running SPA and report its selected API target.",
+          "action": "status",
+          "command": "sh \"$LOCALDEV_REPO_DIR/scripts/web.sh\" status"
+        },
+        "web_test": {
+          "description": "Check SPA delivery without contacting a backend. Select a web start tool first or pass it in start.",
+          "action": "test",
+          "command": "\"$LOCALDEV_SOURCE_DIR/../../check\" web"
+        }
+      }
+    }
+  },
+  "scheduler": {
+    "idle": "1m",
+    "success": "10s",
+    "failure": "45s",
+    "contended": "90s"
+  }
+}

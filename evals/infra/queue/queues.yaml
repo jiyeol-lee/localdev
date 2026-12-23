@@ -1,0 +1,17 @@
+Local:
+  Host: sqs
+  Port: 4100
+  Region: us-east-1
+  AccountId: "100010001000"
+  LogToFile: false
+  QueueAttributeDefaults:
+    VisibilityTimeout: 10
+    ReceiveMessageWaitTimeSeconds: 1
+    MaximumMessageSize: 262144
+  Queues:
+    - Name: dataproc
+    - Name: dataproc-results
+    - Name: algo
+    - Name: planning-results
+    - Name: ai
+    - Name: events

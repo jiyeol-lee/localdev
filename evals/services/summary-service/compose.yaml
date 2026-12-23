@@ -1,0 +1,34 @@
+services:
+  ai:
+    container_name: "${LOCALDEV_CONTAINER_PREFIX:?}ai"
+    labels: {io.localdev.workspace: "${LOCALDEV_WORKSPACE_ID:?}"}
+    build:
+      context: "${LOCALDEV_ARTIFACTS:?}"
+      dockerfile: "${LOCALDEV_REPO_DIR:?}/Dockerfile"
+      network: none
+    env_file: "./src/.env"
+    networks:
+      default:
+        aliases: [summary-service]
+    ports:
+      - "127.0.0.1:18432:8000"
+    volumes:
+      - records:/data
+  worker-ai:
+    image: "${COMPOSE_PROJECT_NAME}-ai"
+    pull_policy: never
+    container_name: "${LOCALDEV_CONTAINER_PREFIX}worker-ai"
+    command: ["worker"]
+    labels: {io.localdev.workspace: "${LOCALDEV_WORKSPACE_ID:?}"}
+    env_file: "./src/.env"
+    volumes:
+      - records:/data
+    depends_on: [ai]
+networks:
+  default:
+    external: true
+    name: "${LOCALDEV_WORKSPACE_NETWORK:?}"
+volumes:
+  records:
+    external: true
+    name: "${LOCALDEV_VOLUME_records:?}"

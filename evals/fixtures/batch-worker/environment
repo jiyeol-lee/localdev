@@ -1,0 +1,4 @@
+SERVICE=batch-worker
+PGHOST=postgres-dataproc
+PGUSER=postgres
+PGDATABASE=batches

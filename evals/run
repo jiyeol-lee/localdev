@@ -1,0 +1,21 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/.."
+export GOPROXY=off
+unset DOCKER_CONTEXT
+if [ -z "${DOCKER_HOST:-}" ]
+then
+    if [ -S /var/run/docker.sock ]
+    then
+        export DOCKER_HOST=unix:///var/run/docker.sock
+    else
+        export DOCKER_HOST="unix://$HOME/.colima/default/docker.sock"
+    fi
+fi
+mkdir -p /tmp/agentic-coding-tool
+root=$(mktemp -d /tmp/agentic-coding-tool/ld.XXXXXXXX)
+export TMPDIR="$root"
+go build -o "$root/localdev" .
+go build -o "$root/check" ./evals/check
+go build -o "$root/evaluate" ./evals
+exec "$root/evaluate" "$@"

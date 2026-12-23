@@ -1,0 +1,9 @@
+{
+  "private": true,
+  "dependencies": {
+    "socket.io": "4.8.3",
+    "socket.io-client": "4.8.3",
+    "@socket.io/bun-engine": "0.1.0",
+    "ioredis": "5.8.2"
+  }
+}

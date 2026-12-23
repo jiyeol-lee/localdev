@@ -1,0 +1,11 @@
+body{margin:0;background:#f6f7f3;color:#1e302f;font:16px/1.5 system-ui}
+header{background:#123c36;color:white;padding:18px 6vw;display:flex;justify-content:space-between}
+header b{letter-spacing:.15em}#target{text-transform:capitalize;color:#acf3d0}
+main{margin:9vh auto;max-width:720px;padding:0 20px}
+h1{letter-spacing:-.05em;font-size:clamp(32px,5vw,46px)}
+form,li{display:flex;gap:14px;justify-content:space-between;flex-wrap:wrap}
+input,button{padding:12px 16px;border-radius:8px;border:1px solid #bbcbc4;font:inherit}
+input{flex:1;min-width:0}button{background:#15594a;color:white;cursor:pointer}
+ul{padding:0;background:white;border-radius:10px}
+li{padding:16px;border-bottom:1px solid #e0e8e1;overflow-wrap:anywhere}
+li span,p{color:#53665f}

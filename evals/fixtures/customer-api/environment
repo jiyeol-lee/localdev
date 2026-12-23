@@ -1,0 +1,8 @@
+PORT=9000
+SERVICE=customer-api
+PGHOST=customer-db
+PGUSER=postgres
+PGDATABASE=customers
+PLANNING_URL=http://planning-service:8001
+AI_HOSTNAME=http://summary-service:8000
+REDIS_ADDR=redis:6379

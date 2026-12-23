@@ -1,0 +1,2 @@
+SERVICE=event-worker
+API_BASE_URL=http://web:9000

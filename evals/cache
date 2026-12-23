@@ -1,0 +1,40 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/.."
+unset DOCKER_CONTEXT
+if [ -z "${DOCKER_HOST:-}" ]
+then
+    if [ -S /var/run/docker.sock ]
+    then
+        export DOCKER_HOST=unix:///var/run/docker.sock
+    else
+        export DOCKER_HOST="unix://$HOME/.colima/default/docker.sock"
+    fi
+fi
+if [ "${DOCKER_HOST#unix://}" = "$DOCKER_HOST" ]
+then
+    echo "Use a local Docker socket." >&2
+    exit 1
+fi
+mkdir -p /tmp/agentic-coding-tool
+export TMPDIR=$(mktemp -d /tmp/agentic-coding-tool/cache.XXXXXXXX)
+deps="${XDG_DATA_HOME:-$HOME/.local/share}/agentic-coding-tool/localdev-evals/notifications"
+mkdir -p "$deps"
+cp evals/services/notification-service/package.json evals/services/notification-service/bun.lock "$deps"
+bun install --cwd "$deps" --frozen-lockfile --ignore-scripts
+browser="$(dirname "$deps")/browser"
+mkdir -p "$browser"
+cp evals/infra/browser/package.json evals/infra/browser/bun.lock "$browser"
+bun install --cwd "$browser" --frozen-lockfile --ignore-scripts
+for image in oven/bun:1.3.5-alpine postgres:15 redis:7-alpine alpine:latest
+do
+    if ! docker image inspect "$image" >/dev/null 2>&1
+    then
+        docker pull "$image"
+    fi
+done
+module=$(go mod download -json github.com/Admiral-Piett/goaws@v0.5.4 | grep '"Dir":' | cut -d '"' -f 4)
+test -n "$module"
+CGO_ENABLED=0 GOOS=linux go build -C "$module" -trimpath -o "$TMPDIR/goaws" ./app/cmd
+cp evals/infra/queue/queues.yaml "$TMPDIR"
+docker build --network=none --pull=false --load -t localdev-goaws:0.5.4 -f evals/infra/queue/Dockerfile "$TMPDIR"
